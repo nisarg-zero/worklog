@@ -24,7 +24,7 @@ export function DailySummaryCards({ summary }: { summary: DaySummary }) {
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1.5">
             <span>Total Logged</span>
-            <Clock className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+            <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
           <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
             {formatHoursMinutes(summary.totalSeconds)}

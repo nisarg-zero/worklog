@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addDays, format } from "date-fns";
-import { X } from "lucide-react";
+import { Scissors, X } from "lucide-react";
 import type { ProjectDTO, TagDTO, TimeEntryDTO } from "@/db/queries";
 
 export interface SessionModalProps {
@@ -22,6 +22,33 @@ export interface SessionModalProps {
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function getDefaultSplitTime(
+  date: string,
+  startTime: string,
+  endTime: string
+): string {
+  if (!date || !startTime || !endTime) return "";
+  const startDt = new Date(`${date}T${startTime}:00`);
+  let endDt = new Date(`${date}T${endTime}:00`);
+  if (endTime < startTime) endDt = addDays(endDt, 1);
+  if (
+    Number.isNaN(startDt.getTime()) ||
+    Number.isNaN(endDt.getTime()) ||
+    endDt <= startDt
+  ) {
+    return "";
+  }
+  const midMs = startDt.getTime() + (endDt.getTime() - startDt.getTime()) / 2;
+  const snappedMs = Math.round(midMs / (5 * 60 * 1000)) * 5 * 60 * 1000;
+  const minMs = startDt.getTime() + 60 * 1000;
+  const maxMs = endDt.getTime() - 60 * 1000;
+  if (minMs > maxMs) return format(new Date(midMs), "HH:mm");
+  return format(
+    new Date(Math.min(maxMs, Math.max(minMs, snappedMs))),
+    "HH:mm"
+  );
+}
 
 export function SessionModal({
   isOpen,
@@ -48,9 +75,21 @@ export function SessionModal({
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [conflicts, setConflicts] = useState<TimeEntryDTO[]>([]);
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState<"save" | "split" | null>(
+    null
+  );
+  const saving = savingAction !== null;
+  const [activeAction, setActiveAction] = useState<"save" | "split">("save");
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitTime, setSplitTime] = useState("");
+  const [secondProjectId, setSecondProjectId] = useState<number>(
+    projects[0]?.id ?? 0
+  );
+  const [secondDescription, setSecondDescription] = useState("");
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const splitTimeInputRef = useRef<HTMLInputElement | null>(null);
+  const splitToggleRef = useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const prevSessionKeyRef = useRef<string | null>(null);
   const onCloseRef = useRef(onClose);
@@ -73,6 +112,8 @@ export function SessionModal({
 
     setError("");
     setConflicts([]);
+    setActiveAction("save");
+    setSplitOpen(false);
     if (mode === "edit" && entry) {
       const origStart = new Date(entry.started_at);
       setProjectId(entry.project_id);
@@ -163,10 +204,39 @@ export function SessionModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isOpen && splitOpen) {
+      splitTimeInputRef.current?.focus();
+    }
+  }, [isOpen, splitOpen]);
+
   if (!isOpen) return null;
+
+  const openSplitPanel = () => {
+    setSplitOpen(true);
+    setSplitTime(getDefaultSplitTime(date, startTime, endTime));
+    setSecondProjectId(
+      projects.some((p) => p.id === projectId)
+        ? projectId
+        : projects[0]?.id ?? projectId
+    );
+    setSecondDescription(description);
+    setError("");
+    setConflicts([]);
+    setActiveAction("save");
+  };
+
+  const closeSplitPanel = () => {
+    setSplitOpen(false);
+    setError("");
+    setConflicts([]);
+    setActiveAction("save");
+    requestAnimationFrame(() => splitToggleRef.current?.focus());
+  };
 
   const submit = async (allowOverlap = false) => {
     setError("");
+    setActiveAction("save");
     if (!allowOverlap) {
       setConflicts([]);
     }
@@ -229,7 +299,7 @@ export function SessionModal({
       endedAtIso = endDt.toISOString();
     }
 
-    setSaving(true);
+    setSavingAction("save");
     try {
       const url =
         mode === "edit" && entry ? `/api/entries/${entry.id}` : "/api/entries";
@@ -272,7 +342,163 @@ export function SessionModal({
         err instanceof Error ? err.message : "Network error while saving session"
       );
     } finally {
-      setSaving(false);
+      setSavingAction(null);
+    }
+  };
+
+  const submitSplit = async (allowOverlap = false) => {
+    setError("");
+    setActiveAction("split");
+    if (!allowOverlap) {
+      setConflicts([]);
+    }
+    if (mode !== "edit" || !entry || !entry.ended_at) return;
+    if (!date || !startTime || !endTime) {
+      setError("Date, start time, and end time are required.");
+      return;
+    }
+    if (!splitTime) {
+      setError("Split time is required.");
+      return;
+    }
+
+    const origStart = new Date(entry.started_at);
+    const origDateStr = format(origStart, "yyyy-MM-dd");
+    const origStartStr = format(origStart, "HH:mm");
+    const startUnchanged = date === origDateStr && startTime === origStartStr;
+    const startedAtIso = startUnchanged
+      ? entry.started_at
+      : new Date(`${date}T${startTime}:00`).toISOString();
+
+    const origEnd = new Date(entry.ended_at);
+    const origEndStr = format(origEnd, "HH:mm");
+    const endUnchanged = date === origDateStr && endTime === origEndStr;
+    let endedAtIso: string;
+    if (endUnchanged) {
+      endedAtIso = entry.ended_at;
+    } else {
+      let endDt = new Date(`${date}T${endTime}:00`);
+      if (endTime < startTime) endDt = addDays(endDt, 1);
+      endedAtIso = endDt.toISOString();
+    }
+
+    const startMs = new Date(startedAtIso).getTime();
+    const endMs = new Date(endedAtIso).getTime();
+    if (endMs <= startMs) {
+      setError("End time must be after start time.");
+      return;
+    }
+
+    let splitDt = new Date(`${date}T${splitTime}:00`);
+    if (splitTime <= startTime) splitDt = addDays(splitDt, 1);
+    const splitMs = splitDt.getTime();
+    if (splitMs <= startMs || splitMs >= endMs) {
+      setError("Split time must be between the session start and end.");
+      return;
+    }
+    const splitIso = splitDt.toISOString();
+
+    const firstProjectId = projectId || projects[0]?.id;
+    const nextProjectId = secondProjectId || firstProjectId;
+    if (!firstProjectId || !nextProjectId) {
+      setError("A project is required for both halves.");
+      return;
+    }
+
+    const rollbackOriginal = async (): Promise<boolean> => {
+      try {
+        const res = await fetch(`/api/entries/${entry.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId: entry.project_id,
+            description: entry.description,
+            startedAt: entry.started_at,
+            endedAt: entry.ended_at,
+            tagIds: entry.tags.map((t) => t.id),
+            allowOverlap: true,
+          }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    };
+
+    setSavingAction("split");
+    try {
+      const firstRes = await fetch(`/api/entries/${entry.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: firstProjectId,
+          description,
+          startedAt: startedAtIso,
+          endedAt: splitIso,
+          tagIds: selectedTagIds,
+          allowOverlap,
+        }),
+      });
+
+      if (firstRes.status === 409) {
+        const data = await firstRes.json().catch(() => ({}));
+        setConflicts(Array.isArray(data.conflicts) ? data.conflicts : []);
+        return;
+      }
+
+      if (!firstRes.ok) {
+        const data = await firstRes.json().catch(() => ({}));
+        setError(data.error ?? "Failed to split session");
+        return;
+      }
+
+      let secondRes: Response;
+      try {
+        secondRes = await fetch("/api/entries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId: nextProjectId,
+            description: secondDescription,
+            startedAt: splitIso,
+            endedAt: endedAtIso,
+            tagIds: selectedTagIds,
+            allowOverlap,
+          }),
+        });
+      } catch {
+        const restored = await rollbackOriginal();
+        setError(
+          restored
+            ? "Network error while creating the second half. The original session was restored."
+            : "Network error while creating the second half, and the original session could not be restored. Reload and check your sessions."
+        );
+        return;
+      }
+
+      if (!secondRes.ok) {
+        const data = await secondRes.json().catch(() => ({}));
+        const restored = await rollbackOriginal();
+        if (secondRes.status === 409 && restored) {
+          setConflicts(Array.isArray(data.conflicts) ? data.conflicts : []);
+          return;
+        }
+        setError(
+          restored
+            ? data.error ?? "Failed to create the second half of the session."
+            : "The second half could not be created, and the original session could not be restored. Reload and check your sessions."
+        );
+        return;
+      }
+
+      handleClose();
+      onSaved();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while splitting session"
+      );
+    } finally {
+      setSavingAction(null);
     }
   };
 
@@ -293,7 +519,7 @@ export function SessionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="session-modal-title"
-        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl"
+        className="w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl"
       >
         <div className="flex items-center justify-between mb-4">
           <h3
@@ -312,7 +538,7 @@ export function SessionModal({
             type="button"
             onClick={handleClose}
             aria-label="Close modal"
-            className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -345,7 +571,7 @@ export function SessionModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional task note"
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
             />
           </div>
 
@@ -432,6 +658,131 @@ export function SessionModal({
             </div>
           </div>
 
+          {mode === "edit" && entry && !isRunning && (
+            <div
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2.5"
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  e.target instanceof HTMLInputElement &&
+                  !saving
+                ) {
+                  e.preventDefault();
+                  void submitSplit(false);
+                }
+              }}
+            >
+              {!splitOpen ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Switched tasks mid-session?
+                  </p>
+                  <button
+                    ref={splitToggleRef}
+                    type="button"
+                    onClick={openSplitPanel}
+                    aria-expanded={false}
+                    aria-controls="session-split-fields"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    Split session
+                  </button>
+                </div>
+              ) : (
+                <div id="session-split-fields" className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Split session
+                    </p>
+                    <button
+                      type="button"
+                      onClick={closeSplitPanel}
+                      disabled={saving}
+                      className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer disabled:opacity-50"
+                    >
+                      Close split
+                    </button>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="session-split-time"
+                      className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Split at
+                    </label>
+                    <input
+                      ref={splitTimeInputRef}
+                      id="session-split-time"
+                      type="time"
+                      value={splitTime}
+                      onChange={(e) => setSplitTime(e.target.value)}
+                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 dark:[color-scheme:dark]"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      First half keeps the details above; second half starts at
+                      the split time and copies the selected tags.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="session-split-project"
+                      className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Second half project
+                    </label>
+                    <select
+                      id="session-split-project"
+                      value={secondProjectId}
+                      onChange={(e) =>
+                        setSecondProjectId(Number(e.target.value))
+                      }
+                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="session-split-description"
+                      className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Second half description
+                    </label>
+                    <input
+                      id="session-split-description"
+                      type="text"
+                      value={secondDescription}
+                      onChange={(e) => setSecondDescription(e.target.value)}
+                      placeholder="Optional task note"
+                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => submitSplit(false)}
+                      disabled={saving}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {savingAction === "split"
+                        ? "Splitting..."
+                        : "Confirm Split"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {conflicts.length > 0 && (
             <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2">
               <p className="font-medium">
@@ -462,7 +813,11 @@ export function SessionModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => submit(true)}
+                  onClick={() =>
+                    activeAction === "split"
+                      ? submitSplit(true)
+                      : submit(true)
+                  }
                   disabled={saving}
                   className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium cursor-pointer disabled:opacity-50"
                 >
@@ -477,7 +832,11 @@ export function SessionModal({
               <span>{error}</span>
               <button
                 type="button"
-                onClick={() => submit(false)}
+                onClick={() =>
+                  activeAction === "split"
+                    ? submitSplit(false)
+                    : submit(false)
+                }
                 disabled={saving}
                 className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50"
               >
@@ -499,7 +858,7 @@ export function SessionModal({
               disabled={saving}
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
             >
-              {saving
+              {savingAction === "save"
                 ? "Saving..."
                 : stopRunning && isRunning
                   ? "Save & Stop"

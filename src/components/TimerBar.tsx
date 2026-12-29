@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type CSSProperties,
   type Ref,
 } from "react";
 import { Play, Square, Tag as TagIcon } from "lucide-react";
@@ -393,9 +394,28 @@ export function TimerBar({
   };
 
   const activeProject = projects.find((p) => p.id === selectedProjectId);
+  const runningProject = activeEntry
+    ? projects.find((p) => p.id === activeEntry.project_id)
+    : undefined;
+  const runningProjectName = activeEntry
+    ? runningProject?.name ?? activeEntry.project_name
+    : null;
+  const runningProjectColor = activeEntry
+    ? runningProject?.color ?? activeEntry.project_color
+    : null;
+  const runningCardStyle = runningProjectColor
+    ? ({ "--running-color": runningProjectColor } as CSSProperties)
+    : undefined;
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+    <section
+      className={`rounded-2xl p-4 sm:p-5 shadow-sm transition-colors ${
+        activeEntry
+          ? "timer-running-card border-2"
+          : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+      }`}
+      style={runningCardStyle}
+    >
       <div className="flex flex-col lg:flex-row lg:items-center gap-3">
         <div className="flex items-center gap-2.5 min-w-[180px]">
           <span
@@ -406,7 +426,7 @@ export function TimerBar({
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(Number(e.target.value))}
             disabled={busy}
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-slate-400 dark:focus:border-slate-500"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-slate-400 dark:focus:border-slate-500"
           >
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
@@ -466,7 +486,7 @@ export function TimerBar({
               }
               if (e.key === "Enter" && !activeEntry) handleStart();
             }}
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-slate-400 dark:focus:border-slate-500"
+            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-slate-400 dark:focus:border-slate-500"
           />
 
           {!activeEntry && showSuggestions && suggestions.length > 0 && (
@@ -499,7 +519,7 @@ export function TimerBar({
                       <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
                         {s.description}
                       </span>
-                      <span className="text-slate-400 dark:text-slate-500 shrink-0">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
                         · {s.projectName}
                       </span>
                     </div>
@@ -523,8 +543,23 @@ export function TimerBar({
         </div>
 
         <div className="flex items-center justify-between lg:justify-end gap-3">
-          <div className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900 dark:text-slate-100 min-w-[108px] text-right">
-            {formatDuration(elapsedSeconds)}
+          <div className="flex flex-col items-end gap-0.5">
+            {activeEntry && runningProjectName && (
+              <span
+                className="inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-[220px] text-xs font-medium text-slate-600 dark:text-slate-300"
+                title={runningProjectName}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: runningProjectColor ?? undefined }}
+                />
+                <span className="truncate">{runningProjectName}</span>
+              </span>
+            )}
+            <div className="font-mono text-3xl sm:text-4xl font-semibold tabular-nums tracking-tight text-slate-900 dark:text-slate-100 min-w-[108px] text-right">
+              {formatDuration(elapsedSeconds)}
+            </div>
           </div>
 
           {activeEntry ? (

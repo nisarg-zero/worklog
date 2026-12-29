@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, format, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, Download, Moon } from "lucide-react";
 import { TimerBar, type TimerBarHandle } from "@/components/TimerBar";
+import { TIMER_CHANGED_EVENT } from "@/components/TabStatus";
 import { DayRibbon, type GapSelection } from "@/components/DayRibbon";
 import {
   DailySummaryCards,
@@ -203,6 +204,11 @@ export default function TodayPage() {
 
   const loadAllRef = useRef(loadAll);
   loadAllRef.current = loadAll;
+
+  const handleTimerChanged = useCallback(() => {
+    window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
+    loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     loadAll();
@@ -418,6 +424,7 @@ export default function TodayPage() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to stop timer");
       }
+      window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
       await loadAll();
     } catch (err) {
       setForgottenError(
@@ -598,7 +605,7 @@ export default function TodayPage() {
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-400 dark:text-slate-500">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
           Loading worklog...
         </div>
       ) : (
@@ -671,7 +678,7 @@ export default function TodayPage() {
             projects={projects}
             tags={tags}
             activeEntry={activeEntry}
-            onChanged={loadAll}
+            onChanged={handleTimerChanged}
             onBusyChange={setStartingSession}
           />
           <DayRibbon
@@ -679,6 +686,7 @@ export default function TodayPage() {
             entries={visibleRibbonEntries}
             onEditEntry={handleOpenEditModal}
             onSelectGap={handleOpenGapModal}
+            onEntryUpdated={loadAll}
           />
           <DailySummaryCards summary={summary} />
           <SessionTimeline
@@ -707,7 +715,7 @@ export default function TodayPage() {
             onClose={() =>
               setModalState((prev) => ({ ...prev, isOpen: false }))
             }
-            onSaved={loadAll}
+            onSaved={handleTimerChanged}
           />
         </>
       )}

@@ -119,6 +119,9 @@ export default function AnalyticsPage() {
         color: "#0f172a",
       };
 
+  const projectTotalSeconds =
+    data?.byProject.reduce((sum, p) => sum + p.totalSeconds, 0) ?? 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -163,7 +166,7 @@ export default function AnalyticsPage() {
 
       {!data ? (
         !error && (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-400 dark:text-slate-500">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
             Loading analytics...
           </div>
         )
@@ -207,17 +210,22 @@ export default function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                     <XAxis dataKey="label" stroke={axisStroke} fontSize={12} />
                     <YAxis stroke={axisStroke} fontSize={12} unit="h" />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      formatter={(value) =>
+                        formatHoursMinutes(Math.round(Number(value) * 3600))
+                      }
+                    />
                     <Bar
                       dataKey="productiveHours"
-                      name="Productive (h)"
+                      name="Productive"
                       stackId="a"
                       fill="#10b981"
                       radius={[0, 0, 0, 0]}
                     />
                     <Bar
                       dataKey="overheadHours"
-                      name="Overhead (h)"
+                      name="Overhead"
                       stackId="a"
                       fill="#f59e0b"
                       radius={[4, 4, 0, 0]}
@@ -232,36 +240,76 @@ export default function AnalyticsPage() {
                 Project Share
               </h2>
               {data.byProject.length === 0 ? (
-                <div className="h-64 flex items-center justify-center text-sm text-slate-400 dark:text-slate-500">
+                <div className="h-64 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
                   No logged hours in this period
                 </div>
               ) : (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={data.byProject.map((p) => ({
-                          name: p.projectName,
-                          value: Number((p.totalSeconds / 3600).toFixed(2)),
-                          color: p.color,
-                        }))}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={50}
-                        outerRadius={80}
-                        paddingAngle={3}
-                      >
-                        {data.byProject.map((p) => (
-                          <Cell key={p.projectId} fill={p.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(val) => `${val}h`}
-                        contentStyle={tooltipStyle}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
+                <>
+                  <div className="relative h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={data.byProject.map((p) => ({
+                            name: p.projectName,
+                            value: p.totalSeconds,
+                            color: p.color,
+                          }))}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={50}
+                          outerRadius={80}
+                          paddingAngle={3}
+                        >
+                          {data.byProject.map((p) => (
+                            <Cell key={p.projectId} fill={p.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(value) =>
+                            formatHoursMinutes(Math.round(Number(value)))
+                          }
+                          contentStyle={tooltipStyle}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Total
+                      </span>
+                      <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        {formatHoursMinutes(projectTotalSeconds)}
+                      </span>
+                    </div>
+                  </div>
+                  <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+                    {data.byProject.map((p) => {
+                      const pct =
+                        projectTotalSeconds > 0
+                          ? Math.round((p.totalSeconds / projectTotalSeconds) * 100)
+                          : 0;
+                      return (
+                        <li
+                          key={p.projectId}
+                          className="flex min-w-0 max-w-full items-center gap-1.5"
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: p.color }}
+                          />
+                          <span
+                            className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200"
+                            title={p.projectName}
+                          >
+                            {p.projectName}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums text-slate-500 dark:text-slate-400">
+                            {formatHoursMinutes(p.totalSeconds)} · {pct}%
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
               )}
             </div>
           </div>
@@ -281,10 +329,15 @@ export default function AnalyticsPage() {
                     interval={data.peakHours.length > 14 ? 2 : 0}
                   />
                   <YAxis stroke={axisStroke} fontSize={12} unit="m" />
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    formatter={(value) =>
+                      formatHoursMinutes(Math.round(Number(value) * 60))
+                    }
+                  />
                   <Bar
                     dataKey="productiveMinutes"
-                    name="Productive (min)"
+                    name="Productive"
                     fill="#3b82f6"
                     radius={[4, 4, 0, 0]}
                   />
@@ -298,7 +351,7 @@ export default function AnalyticsPage() {
               <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 This week&apos;s goals
               </h2>
-              <span className="text-xs text-slate-400 dark:text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 Monday – Sunday
               </span>
             </div>
@@ -319,6 +372,8 @@ export default function AnalyticsPage() {
               <div className="space-y-4">
                 {data.weeklyGoals.map((goal) => {
                   const barPct = Math.min(100, Math.max(0, goal.percentage));
+                  const goalSeconds = Math.round(goal.goalHours * 3600);
+                  const leftSeconds = Math.max(0, goalSeconds - goal.doneSeconds);
                   return (
                     <div key={goal.projectId} className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -340,7 +395,8 @@ export default function AnalyticsPage() {
 
                         <div className="flex items-center gap-3 text-xs tabular-nums text-slate-600 dark:text-slate-300">
                           <span>
-                            {goal.doneHours}h / {goal.goalHours}h
+                            {formatHoursMinutes(goal.doneSeconds)} /{" "}
+                            {formatHoursMinutes(goalSeconds)}
                           </span>
                           <span
                             className={`font-semibold ${
@@ -351,10 +407,8 @@ export default function AnalyticsPage() {
                           >
                             {goal.percentage}%
                           </span>
-                          <span className="text-slate-400 dark:text-slate-500">
-                            {goal.reached
-                              ? "0h left"
-                              : `${goal.hoursLeft}h left`}
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {formatHoursMinutes(leftSeconds)} left
                           </span>
                         </div>
                       </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Clock, FolderKanban } from "lucide-react";
+import { TabStatus } from "./TabStatus";
 
 const NAV_ITEMS = [
   { href: "/", label: "Today", icon: Clock },
@@ -15,6 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
+      <TabStatus />
       <header className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-6">
@@ -22,7 +24,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/"
               className="flex items-center gap-2 font-semibold tracking-tight text-slate-900 dark:text-slate-100"
             >
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
+              <svg
+                viewBox="0 0 64 64"
+                className="h-6 w-6 shrink-0"
+                aria-hidden="true"
+              >
+                <rect width="64" height="64" rx="14" fill="#10b981" />
+                <path
+                  d="M32 17v15l9 6"
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
               <span>Worklog</span>
             </Link>
             <nav className="hidden sm:flex items-center gap-1" aria-label="Primary">
@@ -46,8 +62,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
           </div>
-          <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">
-            Local-first SQLite tracker
+          <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
+            Personal time tracker
           </span>
         </div>
       </header>

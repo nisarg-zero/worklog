@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Pencil, Plus, RotateCcw } from "lucide-react";
+import { formatHoursMinutes } from "@/lib/time";
 import type { ProjectDTO, TagDTO } from "@/db/queries";
 
 const COLOR_PRESETS = [
@@ -201,7 +202,7 @@ export default function ProjectsPage() {
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Side SaaS, Mobile App"
               required
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
             />
           </div>
 
@@ -370,14 +371,14 @@ export default function ProjectsPage() {
                     <span
                       className={`text-sm font-medium ${
                         p.archived
-                          ? "line-through text-slate-400 dark:text-slate-500"
+                          ? "line-through text-slate-500 dark:text-slate-400"
                           : "text-slate-900 dark:text-slate-100"
                       }`}
                     >
                       {p.name}
                     </span>
                     <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                      Goal: {p.target_hours_per_week}h / week
+                      Goal: {formatHoursMinutes(p.target_hours_per_week * 3600)} / week
                     </span>
                   </div>
                 </div>
@@ -435,7 +436,7 @@ export default function ProjectsPage() {
               onChange={(e) => setTagName(e.target.value)}
               placeholder="e.g. code-review, research, standup"
               required
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400"
             />
           </div>
 

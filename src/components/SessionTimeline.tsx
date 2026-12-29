@@ -78,7 +78,7 @@ export function SessionTimeline({
       )}
 
       {entries.length === 0 ? (
-        <div className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+        <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
           No sessions logged for this day yet. Start the timer above or add a
           manual entry.
         </div>
@@ -116,7 +116,7 @@ export function SessionTimeline({
                       )}
                     </div>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         {startLabel} → {endLabel}
                       </span>
                       {entry.tags.map((t) => (
@@ -148,7 +148,7 @@ export function SessionTimeline({
                   <button
                     type="button"
                     onClick={(e) => onEditEntry(entry, e.currentTarget)}
-                    className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Edit session"
                     aria-label={`Edit ${entry.project_name} session`}
                   >
@@ -165,7 +165,7 @@ export function SessionTimeline({
                         type="button"
                         disabled={disabled}
                         onClick={() => onContinueEntry(entry)}
-                        className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         title={reason}
                         aria-label={reason}
                       >
@@ -177,7 +177,7 @@ export function SessionTimeline({
                     <button
                       type="button"
                       onClick={() => onDeleteEntry(entry)}
-                      className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       title="Delete session"
                       aria-label={`Delete ${entry.project_name} session`}
                     >
