@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+worklog.db
+worklog.db-shm
+worklog.db-wal
+.env*
+*.tsbuildinfo
+.vercel
