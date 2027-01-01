@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Clock, FolderKanban } from "lucide-react";
 import { TabStatus } from "./TabStatus";
+import { NothingRunningReminder } from "./NothingRunningReminder";
 
 const NAV_ITEMS = [
   { href: "/", label: "Today", icon: Clock },
@@ -67,6 +68,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </div>
       </header>
+
+      <NothingRunningReminder />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-6">
         {children}

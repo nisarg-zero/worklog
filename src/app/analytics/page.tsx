@@ -16,6 +16,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { CheckCircle2 } from "lucide-react";
+import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import { formatHoursMinutes } from "@/lib/time";
 
 interface AnalyticsData {
@@ -428,6 +429,8 @@ export default function AnalyticsPage() {
               </div>
             )}
           </div>
+
+          <ActivityHeatmap />
         </>
       )}
     </div>

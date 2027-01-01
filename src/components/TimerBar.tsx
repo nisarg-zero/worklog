@@ -9,8 +9,13 @@ import {
   type CSSProperties,
   type Ref,
 } from "react";
-import { Play, Square, Tag as TagIcon } from "lucide-react";
-import { formatDuration } from "@/lib/time";
+import { CheckCircle2, Play, Square, Tag as TagIcon } from "lucide-react";
+import { formatDuration, formatHoursMinutes } from "@/lib/time";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "@/lib/storage";
 import type {
   NoteSuggestionDTO,
   ProjectDTO,
@@ -37,6 +42,65 @@ function sameTagIds(a: number[], b: number[]): boolean {
   const sortedA = [...a].sort((x, y) => x - y);
   const sortedB = [...b].sort((x, y) => x - y);
   return sortedA.every((v, i) => v === sortedB[i]);
+}
+
+type FocusGoalMinutes = 25 | 50;
+
+interface StoredFocusGoal {
+  entryId: number;
+  minutes: FocusGoalMinutes;
+  reached: boolean;
+}
+
+const FOCUS_GOAL_STORAGE_KEY = "worklog-focus-goal";
+const GOAL_NOTICE_MS = 8000;
+const FOCUS_GOAL_OPTIONS: Array<{
+  value: FocusGoalMinutes | null;
+  label: string;
+}> = [
+  { value: null, label: "No goal" },
+  { value: 25, label: "25 min" },
+  { value: 50, label: "50 min" },
+];
+const GOAL_RING_SIZE = 44;
+const GOAL_RING_RADIUS = 17;
+const GOAL_RING_STROKE = 4;
+const GOAL_RING_CIRCUMFERENCE = 2 * Math.PI * GOAL_RING_RADIUS;
+
+function isFocusGoalMinutes(value: unknown): value is FocusGoalMinutes {
+  return value === 25 || value === 50;
+}
+
+function readStoredFocusGoal(): StoredFocusGoal | null {
+  const raw = readLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as {
+      entryId?: unknown;
+      minutes?: unknown;
+      reached?: unknown;
+    };
+    const entryId = Number(parsed.entryId);
+    if (
+      Number.isInteger(entryId) &&
+      entryId > 0 &&
+      isFocusGoalMinutes(parsed.minutes)
+    ) {
+      return {
+        entryId,
+        minutes: parsed.minutes,
+        reached: parsed.reached === true,
+      };
+    }
+  } catch {
+    // Fall through and remove invalid data.
+  }
+  removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+  return null;
+}
+
+function writeStoredFocusGoal(goal: StoredFocusGoal): void {
+  writeLocalStorage(FOCUS_GOAL_STORAGE_KEY, JSON.stringify(goal));
 }
 
 export function TimerBar({
@@ -66,6 +130,56 @@ export function TimerBar({
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
   const suppressNextSuggestRef = useRef(false);
   const suggestAbortRef = useRef<AbortController | null>(null);
+
+  const [goalMinutes, setGoalMinutes] = useState<FocusGoalMinutes | null>(null);
+  const [goalEntryId, setGoalEntryId] = useState<number | null>(null);
+  const [goalReached, setGoalReached] = useState(false);
+  const [goalNoticeVisible, setGoalNoticeVisible] = useState(false);
+  const goalNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const goalEntryIdRef = useRef<number | null>(null);
+  const prevActiveEntryIdForGoalRef = useRef<number | null | undefined>(
+    undefined
+  );
+
+  const clearGoalNoticeTimer = useCallback(() => {
+    if (goalNoticeTimerRef.current) {
+      clearTimeout(goalNoticeTimerRef.current);
+      goalNoticeTimerRef.current = null;
+    }
+  }, []);
+
+  const hideGoalNotice = useCallback(() => {
+    clearGoalNoticeTimer();
+    setGoalNoticeVisible(false);
+  }, [clearGoalNoticeTimer]);
+
+  useEffect(
+    () => () => {
+      clearGoalNoticeTimer();
+    },
+    [clearGoalNoticeTimer]
+  );
+
+  const bindGoal = useCallback(
+    (entryId: number, minutes: FocusGoalMinutes) => {
+      writeStoredFocusGoal({ entryId, minutes, reached: false });
+      goalEntryIdRef.current = entryId;
+      setGoalMinutes(minutes);
+      setGoalEntryId(entryId);
+      setGoalReached(false);
+      hideGoalNotice();
+    },
+    [hideGoalNotice]
+  );
+
+  const clearGoal = useCallback(() => {
+    removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+    goalEntryIdRef.current = null;
+    setGoalMinutes(null);
+    setGoalEntryId(null);
+    setGoalReached(false);
+    hideGoalNotice();
+  }, [hideGoalNotice]);
 
   useEffect(() => {
     onBusyChange?.(busy);
@@ -126,6 +240,119 @@ export function TimerBar({
     const id = setInterval(update, 1000);
     return () => clearInterval(id);
   }, [activeEntry]);
+
+  // Keep the stored goal in sync with the running entry. Goals are tied to an
+  // entry id, so reloads/page changes restore them and stopping/changing the
+  // entry clears them.
+  useEffect(() => {
+    const nextId = activeEntry?.id ?? null;
+    const prevId = prevActiveEntryIdForGoalRef.current;
+
+    if (prevId === undefined) {
+      prevActiveEntryIdForGoalRef.current = nextId;
+      if (nextId !== null) {
+        const stored = readStoredFocusGoal();
+        if (stored && stored.entryId === nextId) {
+          goalEntryIdRef.current = nextId;
+          setGoalMinutes(stored.minutes);
+          setGoalEntryId(nextId);
+          setGoalReached(stored.reached);
+          setGoalNoticeVisible(false);
+        } else {
+          if (stored) removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+          goalEntryIdRef.current = null;
+          setGoalMinutes(null);
+          setGoalEntryId(null);
+          setGoalReached(false);
+          setGoalNoticeVisible(false);
+        }
+      } else {
+        // Idle on mount: discard a goal left behind by a stopped entry.
+        removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+        goalEntryIdRef.current = null;
+        setGoalMinutes(null);
+        setGoalEntryId(null);
+        setGoalReached(false);
+        setGoalNoticeVisible(false);
+      }
+      return;
+    }
+
+    if (prevId === nextId) return;
+    prevActiveEntryIdForGoalRef.current = nextId;
+
+    if (nextId === null) {
+      clearGoal();
+      return;
+    }
+
+    if (goalEntryIdRef.current === nextId) {
+      // Goal was attached by handleStart/continueSession for this new entry.
+      return;
+    }
+
+    const stored = readStoredFocusGoal();
+    if (stored && stored.entryId === nextId) {
+      goalEntryIdRef.current = nextId;
+      setGoalMinutes(stored.minutes);
+      setGoalEntryId(nextId);
+      setGoalReached(stored.reached);
+      setGoalNoticeVisible(false);
+    } else {
+      if (stored) removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+      goalEntryIdRef.current = null;
+      setGoalMinutes(null);
+      setGoalEntryId(null);
+      setGoalReached(false);
+      setGoalNoticeVisible(false);
+    }
+  }, [activeEntry?.id, clearGoal]);
+
+  const activeGoalMinutes =
+    activeEntry && goalEntryId === activeEntry.id ? goalMinutes : null;
+  const activeGoalTargetSeconds = activeGoalMinutes
+    ? activeGoalMinutes * 60
+    : 0;
+  const activeGoalProgress =
+    activeGoalTargetSeconds > 0
+      ? Math.min(1, Math.max(0, elapsedSeconds / activeGoalTargetSeconds))
+      : 0;
+  const activeGoalPercent = Math.min(
+    100,
+    Math.floor(activeGoalProgress * 100)
+  );
+
+  useEffect(() => {
+    if (
+      !activeEntry ||
+      activeGoalMinutes === null ||
+      activeGoalTargetSeconds <= 0 ||
+      elapsedSeconds < activeGoalTargetSeconds ||
+      goalReached
+    ) {
+      return;
+    }
+
+    setGoalReached(true);
+    writeStoredFocusGoal({
+      entryId: activeEntry.id,
+      minutes: activeGoalMinutes,
+      reached: true,
+    });
+    clearGoalNoticeTimer();
+    setGoalNoticeVisible(true);
+    goalNoticeTimerRef.current = setTimeout(() => {
+      goalNoticeTimerRef.current = null;
+      setGoalNoticeVisible(false);
+    }, GOAL_NOTICE_MS);
+  }, [
+    activeEntry,
+    activeGoalMinutes,
+    activeGoalTargetSeconds,
+    elapsedSeconds,
+    goalReached,
+    clearGoalNoticeTimer,
+  ]);
 
   const saveRunningEntry = useCallback(
     (entryId: number, desc: string, tagIds: number[]): Promise<boolean> => {
@@ -303,6 +530,20 @@ export function TimerBar({
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error ?? "Failed to continue session");
         }
+        const data = await res.json().catch(() => ({}));
+        const newEntryId = Number(data?.entry?.id);
+        if (activeEntry) {
+          // Continuing replaces the running entry, so its goal is cleared.
+          clearGoal();
+        } else if (
+          goalMinutes !== null &&
+          Number.isInteger(newEntryId) &&
+          newEntryId > 0
+        ) {
+          bindGoal(newEntryId, goalMinutes);
+        } else {
+          clearGoal();
+        }
         onChanged();
       } catch (err) {
         setError(
@@ -315,7 +556,15 @@ export function TimerBar({
         setBusy(false);
       }
     },
-    [busy, flushPendingSave, onChanged]
+    [
+      busy,
+      flushPendingSave,
+      onChanged,
+      activeEntry,
+      goalMinutes,
+      bindGoal,
+      clearGoal,
+    ]
   );
 
   useImperativeHandle(
@@ -331,6 +580,30 @@ export function TimerBar({
     setSelectedTagIds((prev) =>
       prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
     );
+  };
+
+  const handleGoalChange = (next: FocusGoalMinutes | null) => {
+    setGoalReached(false);
+    hideGoalNotice();
+    if (activeEntry) {
+      goalEntryIdRef.current = activeEntry.id;
+      setGoalMinutes(next);
+      setGoalEntryId(activeEntry.id);
+      if (next === null) {
+        removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
+      } else {
+        writeStoredFocusGoal({
+          entryId: activeEntry.id,
+          minutes: next,
+          reached: false,
+        });
+      }
+    } else {
+      // Pending choice for the next Start/Continue.
+      goalEntryIdRef.current = null;
+      setGoalMinutes(next);
+      setGoalEntryId(null);
+    }
   };
 
   const handleStart = async () => {
@@ -354,6 +627,21 @@ export function TimerBar({
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to start timer");
+      }
+      const data = await res.json().catch(() => ({}));
+      const newEntryId = Number(data?.entry?.id);
+      if (activeEntry) {
+        // Switch/start while another entry was running: the entry changed,
+        // so the previous entry's goal is cleared.
+        clearGoal();
+      } else if (
+        goalMinutes !== null &&
+        Number.isInteger(newEntryId) &&
+        newEntryId > 0
+      ) {
+        bindGoal(newEntryId, goalMinutes);
+      } else {
+        clearGoal();
       }
       onChanged();
     } catch (err) {
@@ -380,6 +668,7 @@ export function TimerBar({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to stop timer");
       }
+      clearGoal();
       setDescription("");
       setSelectedTagIds([]);
       onChanged();
@@ -406,6 +695,17 @@ export function TimerBar({
   const runningCardStyle = runningProjectColor
     ? ({ "--running-color": runningProjectColor } as CSSProperties)
     : undefined;
+
+  const goalElapsedLabel = formatHoursMinutes(elapsedSeconds);
+  const goalTargetLabel = formatHoursMinutes(activeGoalTargetSeconds);
+  const goalRingDashOffset =
+    GOAL_RING_CIRCUMFERENCE * (1 - activeGoalProgress);
+  const goalRingLabel =
+    activeGoalMinutes === null
+      ? ""
+      : goalReached
+        ? `Focus goal reached: ${goalElapsedLabel} elapsed of ${goalTargetLabel} target`
+        : `Focus goal progress: ${goalElapsedLabel} elapsed of ${goalTargetLabel} target, ${activeGoalPercent}%`;
 
   return (
     <section
@@ -595,6 +895,89 @@ export function TimerBar({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="focus-goal-select"
+            className="text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
+            Focus goal
+          </label>
+          <select
+            id="focus-goal-select"
+            aria-label="Focus goal"
+            value={goalMinutes === null ? "" : String(goalMinutes)}
+            onChange={(e) => {
+              const raw = e.target.value;
+              handleGoalChange(
+                raw === "" ? null : (Number(raw) as FocusGoalMinutes)
+              );
+            }}
+            disabled={busy}
+            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-slate-400 dark:focus:border-slate-500 disabled:opacity-50"
+          >
+            {FOCUS_GOAL_OPTIONS.map((option) => (
+              <option key={option.label} value={option.value ?? ""}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {activeEntry && activeGoalMinutes !== null && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <div className="flex items-center gap-2">
+              <svg
+                width={GOAL_RING_SIZE}
+                height={GOAL_RING_SIZE}
+                viewBox={`0 0 ${GOAL_RING_SIZE} ${GOAL_RING_SIZE}`}
+                role="img"
+                aria-label={goalRingLabel}
+                className="shrink-0 -rotate-90"
+              >
+                <circle
+                  cx={GOAL_RING_SIZE / 2}
+                  cy={GOAL_RING_SIZE / 2}
+                  r={GOAL_RING_RADIUS}
+                  fill="none"
+                  strokeWidth={GOAL_RING_STROKE}
+                  className="stroke-slate-200 dark:stroke-slate-700"
+                />
+                <circle
+                  cx={GOAL_RING_SIZE / 2}
+                  cy={GOAL_RING_SIZE / 2}
+                  r={GOAL_RING_RADIUS}
+                  fill="none"
+                  strokeWidth={GOAL_RING_STROKE}
+                  strokeLinecap="round"
+                  strokeDasharray={GOAL_RING_CIRCUMFERENCE}
+                  strokeDashoffset={goalRingDashOffset}
+                  className="stroke-emerald-500 dark:stroke-emerald-400 motion-safe:transition-[stroke-dashoffset] motion-safe:duration-500"
+                />
+              </svg>
+              <div className="leading-tight">
+                <div className="text-xs font-medium tabular-nums text-slate-700 dark:text-slate-200">
+                  {goalElapsedLabel} / {goalTargetLabel}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  elapsed / goal
+                </div>
+              </div>
+            </div>
+
+            {goalNoticeVisible && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Goal reached
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {tags.length > 0 && (

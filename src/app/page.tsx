@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "next/navigation";
 import { addDays, format, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, Download, Moon } from "lucide-react";
 import { TimerBar, type TimerBarHandle } from "@/components/TimerBar";
@@ -23,6 +31,24 @@ import type { ProjectDTO, TagDTO, TimeEntryDTO } from "@/db/queries";
 const FORGOTTEN_SNOOZE_KEY = "worklog-forgotten-snooze";
 const FORGOTTEN_SNOOZE_MS = 60 * 60 * 1000;
 
+function resolveDateParam(
+  raw: string | null,
+  todayStr: string
+): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [year, month, day] = raw.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day, 12);
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day
+  ) {
+    return null;
+  }
+  if (raw > todayStr) return null;
+  return raw;
+}
+
 const EMPTY_SUMMARY: DaySummary = {
   totalSeconds: 0,
   productiveSeconds: 0,
@@ -36,8 +62,10 @@ interface PendingDeleteItem {
   timeoutId: ReturnType<typeof setTimeout>;
 }
 
-export default function TodayPage() {
+function TodayPageContent() {
+  const searchParams = useSearchParams();
   const [dateStr, setDateStr] = useState("");
+  const lastDateParamRef = useRef<string | null | undefined>(undefined);
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
   const [tags, setTags] = useState<TagDTO[]>([]);
   const [activeEntry, setActiveEntry] = useState<TimeEntryDTO | null>(null);
@@ -78,7 +106,26 @@ export default function TodayPage() {
   });
 
   useEffect(() => {
-    setDateStr(format(new Date(), "yyyy-MM-dd"));
+    const raw = searchParams.get("date");
+    if (lastDateParamRef.current === raw) return;
+    lastDateParamRef.current = raw;
+    const today = format(new Date(), "yyyy-MM-dd");
+    const resolved = resolveDateParam(raw, today);
+    if (raw !== null && raw !== resolved) {
+      window.history.replaceState(null, "", "/");
+    }
+    setDateStr(resolved ?? today);
+  }, [searchParams]);
+
+  const selectDate = useCallback((next: string) => {
+    setDateStr(next);
+    const today = format(new Date(), "yyyy-MM-dd");
+    const target =
+      next === today ? "/" : `/?date=${encodeURIComponent(next)}`;
+    window.history.replaceState(null, "", target);
+  }, []);
+
+  useEffect(() => {
     setIsDark(document.documentElement.classList.contains("dark"));
     try {
       const raw = localStorage.getItem(FORGOTTEN_SNOOZE_KEY);
@@ -352,7 +399,7 @@ export default function TodayPage() {
 
   const goToPrevDay = () => {
     if (!dateStr) return;
-    setDateStr(
+    selectDate(
       format(subDays(new Date(`${dateStr}T12:00:00`), 1), "yyyy-MM-dd")
     );
   };
@@ -363,11 +410,11 @@ export default function TodayPage() {
       addDays(new Date(`${dateStr}T12:00:00`), 1),
       "yyyy-MM-dd"
     );
-    setDateStr(nextStr > todayStr ? todayStr : nextStr);
+    selectDate(nextStr > todayStr ? todayStr : nextStr);
   };
 
   const goToToday = () => {
-    setDateStr(todayStr);
+    selectDate(todayStr);
   };
 
   const activeStartDate = activeEntry ? new Date(activeEntry.started_at) : null;
@@ -542,7 +589,7 @@ export default function TodayPage() {
               onChange={(e) => {
                 const value = e.target.value;
                 if (!value) return;
-                setDateStr(value > todayStr ? todayStr : value);
+                selectDate(value > todayStr ? todayStr : value);
               }}
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 sm:px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 shadow-xs dark:[color-scheme:dark] min-w-0"
             />
@@ -720,5 +767,23 @@ export default function TodayPage() {
         </>
       )}
     </div>
+  );
+}
+
+function TodayPageFallback() {
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+        Loading worklog...
+      </div>
+    </div>
+  );
+}
+
+export default function TodayPage() {
+  return (
+    <Suspense fallback={<TodayPageFallback />}>
+      <TodayPageContent />
+    </Suspense>
   );
 }
