@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { Pencil, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { formatDuration } from "@/lib/time";
 import type { TimeEntryDTO } from "@/db/queries";
+import { Mascot } from "./Mascot";
 
 interface SessionTimelineProps {
   entries: TimeEntryDTO[];
@@ -100,10 +101,14 @@ export function SessionTimeline({
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
                 <div className="flex items-start sm:items-center gap-3 min-w-0">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full mt-1.5 sm:mt-0 shrink-0"
-                    style={{ backgroundColor: entry.project_color }}
-                  />
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center sm:mt-0">
+                    <Mascot
+                      mascot={entry.project_mascot}
+                      color={entry.project_color}
+                      size={20}
+                      dotSize={10}
+                    />
+                  </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm text-slate-900 dark:text-slate-100">

@@ -17,6 +17,7 @@ import {
   getProjects,
 } from "@/db/queries";
 import { OFFICE_END_HOUR, OFFICE_START_HOUR } from "@/lib/time";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ function resolveTimeZone(rawTz: string | null): string {
 }
 
 export async function GET(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { searchParams } = new URL(req.url);
     const days = Math.min(90, Math.max(1, Number(searchParams.get("days") ?? 7)));
@@ -210,6 +212,7 @@ export async function GET(req: NextRequest) {
           projectId: p.id,
           projectName: p.name,
           color: p.color,
+          mascot: p.mascot,
           goalHours: p.target_hours_per_week,
           doneHours,
           doneSeconds: Math.round(doneSeconds),

@@ -6,6 +6,7 @@ import {
   createManualEntry,
   getEntriesByRange,
 } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ function utcDayRange(dateParam?: string): {
 }
 
 export async function GET(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date") ?? undefined;
@@ -54,6 +56,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     const projectId = Number(body.projectId);

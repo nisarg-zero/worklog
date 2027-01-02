@@ -5,10 +5,12 @@ import {
   getProjects,
   updateProject,
 } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { searchParams } = new URL(req.url);
     const includeArchived = searchParams.get("includeArchived") === "1";
@@ -23,6 +25,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     if (typeof body.name !== "string") {
@@ -39,6 +42,7 @@ export async function POST(req: NextRequest) {
         body.targetHoursPerWeek !== undefined
           ? Number(body.targetHoursPerWeek)
           : 0,
+      mascot: body.mascot,
     });
     return NextResponse.json({ project }, { status: 201 });
   } catch (err) {
@@ -59,6 +63,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     const id = Number(body.id);
@@ -78,6 +83,7 @@ export async function PATCH(req: NextRequest) {
           : undefined,
       archived:
         typeof body.archived === "boolean" ? body.archived : undefined,
+      mascot: "mascot" in body ? body.mascot : undefined,
     });
 
     if (!project) {

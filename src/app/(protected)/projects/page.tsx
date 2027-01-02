@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Pencil, Plus, RotateCcw } from "lucide-react";
 import { formatHoursMinutes } from "@/lib/time";
+import type { MascotConfig } from "@/lib/mascot";
 import type { ProjectDTO, TagDTO } from "@/db/queries";
+import { Mascot } from "@/components/Mascot";
+import { MascotPicker } from "@/components/MascotPicker";
 
 const COLOR_PRESETS = [
   { hex: "#3b82f6", name: "Blue" },
@@ -26,6 +29,8 @@ export default function ProjectsPage() {
   const [name, setName] = useState("");
   const [color, setColor] = useState(COLOR_PRESETS[0].hex);
   const [targetHours, setTargetHours] = useState("10");
+  const [mascot, setMascot] = useState<MascotConfig | null>(null);
+  const [pickerFor, setPickerFor] = useState<"new" | "edit" | null>(null);
 
   const [tagName, setTagName] = useState("");
   const [tagProductive, setTagProductive] = useState(true);
@@ -36,6 +41,7 @@ export default function ProjectsPage() {
   const [editProjectName, setEditProjectName] = useState("");
   const [editProjectGoal, setEditProjectGoal] = useState("0");
   const [editProjectColor, setEditProjectColor] = useState(COLOR_PRESETS[0].hex);
+  const [editMascot, setEditMascot] = useState<MascotConfig | null>(null);
 
   const [editingTagId, setEditingTagId] = useState<number | null>(null);
   const [editTagName, setEditTagName] = useState("");
@@ -85,6 +91,7 @@ export default function ProjectsPage() {
           name,
           color,
           targetHoursPerWeek: Number(targetHours) || 0,
+          mascot,
         }),
       });
       if (!res.ok) {
@@ -92,6 +99,8 @@ export default function ProjectsPage() {
         throw new Error(data.error ?? "Failed to create project");
       }
       setName("");
+      setMascot(null);
+      setPickerFor(null);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create project");
@@ -190,7 +199,7 @@ export default function ProjectsPage() {
         <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">New Project</h2>
         <form
           onSubmit={handleCreateProject}
-          className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+          className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-3"
         >
           <div className="flex-1">
             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
@@ -245,6 +254,23 @@ export default function ProjectsPage() {
             </div>
           </div>
 
+          <div>
+            <span className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+              Mascot
+            </span>
+            <div className="flex items-center gap-2 min-h-[38px]">
+              <Mascot mascot={mascot} color={color} size={32} dotSize={12} />
+              <button
+                type="button"
+                onClick={() => setPickerFor("new")}
+                aria-haspopup="dialog"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+              >
+                {mascot ? "Edit mascot" : "Choose mascot"}
+              </button>
+            </div>
+          </div>
+
           <button
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium cursor-pointer"
@@ -272,6 +298,7 @@ export default function ProjectsPage() {
                         name: editProjectName,
                         color: editProjectColor,
                         targetHoursPerWeek: Number(editProjectGoal),
+                        mascot: editMascot,
                       }),
                     });
                     if (!res.ok) {
@@ -318,7 +345,23 @@ export default function ProjectsPage() {
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <div className="flex items-center gap-2">
+                    <Mascot
+                      mascot={editMascot}
+                      color={editProjectColor}
+                      size={32}
+                      dotSize={12}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPickerFor("edit")}
+                      aria-haspopup="dialog"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                    >
+                      {editMascot ? "Edit mascot" : "Choose mascot"}
+                    </button>
+                  </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {COLOR_PRESETS.map((c) => {
                       const selected = editProjectColor === c.hex;
@@ -340,21 +383,21 @@ export default function ProjectsPage() {
                       );
                     })}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingProjectId(null)}
-                      className="px-3 py-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
-                    >
-                      Save
-                    </button>
-                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingProjectId(null)}
+                    className="px-3 py-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
+                  >
+                    Save
+                  </button>
                 </div>
               </form>
             ) : (
@@ -363,9 +406,11 @@ export default function ProjectsPage() {
                 className="py-3 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="h-3 w-3 rounded-full shrink-0"
-                    style={{ backgroundColor: p.color }}
+                  <Mascot
+                    mascot={p.mascot}
+                    color={p.color}
+                    size={28}
+                    dotSize={12}
                   />
                   <div className="min-w-0">
                     <span
@@ -391,6 +436,7 @@ export default function ProjectsPage() {
                       setEditProjectName(p.name);
                       setEditProjectGoal(String(p.target_hours_per_week));
                       setEditProjectColor(p.color);
+                      setEditMascot(p.mascot ?? null);
                     }}
                     aria-label={`Edit ${p.name}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -565,6 +611,21 @@ export default function ProjectsPage() {
           )}
         </div>
       </section>
+
+      <MascotPicker
+        open={pickerFor !== null}
+        initialMascot={pickerFor === "edit" ? editMascot : mascot}
+        projectColor={pickerFor === "edit" ? editProjectColor : color}
+        onSave={(next) => {
+          if (pickerFor === "edit") {
+            setEditMascot(next);
+          } else {
+            setMascot(next);
+          }
+          setPickerFor(null);
+        }}
+        onCancel={() => setPickerFor(null)}
+      />
     </div>
   );
 }

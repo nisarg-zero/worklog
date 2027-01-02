@@ -7,7 +7,9 @@ import {
   OFFICE_START_HOUR,
   formatDuration,
 } from "@/lib/time";
+import type { MascotConfig } from "@/lib/mascot";
 import type { TimeEntryDTO } from "@/db/queries";
+import { Mascot } from "./Mascot";
 
 export interface GapSelection {
   dateStr: string;
@@ -145,7 +147,12 @@ export function DayRibbon({
         lanesCount: 1,
         blocks: [] as ClippedBlock[],
         gaps: [] as ClickableGap[],
-        legendProjects: [] as Array<{ id: number; name: string; color: string }>,
+        legendProjects: [] as Array<{
+          id: number;
+          name: string;
+          color: string;
+          mascot: MascotConfig | null;
+        }>,
         nowPct: null as number | null,
         rangeStartMs: 0,
         rangeEndMs: 0,
@@ -170,7 +177,7 @@ export function DayRibbon({
 
     const projectMap = new Map<
       number,
-      { id: number; name: string; color: string }
+      { id: number; name: string; color: string; mascot: MascotConfig | null }
     >();
 
     for (const entry of entries) {
@@ -199,6 +206,7 @@ export function DayRibbon({
             id: entry.project_id,
             name: entry.project_name,
             color: entry.project_color,
+            mascot: entry.project_mascot,
           });
         }
       }
@@ -594,10 +602,7 @@ export function DayRibbon({
           <div className="flex flex-wrap items-center gap-3">
             {legendProjects.map((p) => (
               <div key={p.id} className="inline-flex items-center gap-1.5 text-xs">
-                <span
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: p.color }}
-                />
+                <Mascot mascot={p.mascot} color={p.color} size={20} dotSize={10} />
                 <span className="text-slate-600 dark:text-slate-300 font-medium">
                   {p.name}
                 </span>
@@ -751,6 +756,15 @@ export function DayRibbon({
                     className="absolute inset-0 rounded-md shadow-xs ring-1 ring-black/10 dark:ring-white/15 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 transition-[filter] cursor-pointer flex items-center px-1.5 overflow-hidden text-left"
                     style={{ backgroundColor: block.entry.project_color }}
                   >
+                    {displayWidthPct >= 7 && block.entry.project_mascot && (
+                      <Mascot
+                        mascot={block.entry.project_mascot}
+                        color={block.entry.project_color}
+                        size={18}
+                        dotSize={8}
+                        className="mr-1.5"
+                      />
+                    )}
                     {displayWidthPct >= 5 && (
                       <span className="text-[11px] font-medium text-white truncate drop-shadow-[0_1px_1px_rgba(0,0,0,0.4)]">
                         {block.entry.project_name}
@@ -874,9 +888,11 @@ export function DayRibbon({
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: hoveredInfo.entry.project_color }}
+            <Mascot
+              mascot={hoveredInfo.entry.project_mascot}
+              color={hoveredInfo.entry.project_color}
+              size={20}
+              dotSize={10}
             />
             <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
               {hoveredInfo.entry.project_name}

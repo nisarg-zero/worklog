@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ValidationError, createTag, getTags, updateTag } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const tags = await getTags();
     return NextResponse.json({ tags });
@@ -16,6 +18,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     if (typeof body.name !== "string") {
@@ -48,6 +51,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     const id = Number(body.id);

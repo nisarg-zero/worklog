@@ -17,7 +17,9 @@ import {
 } from "recharts";
 import { CheckCircle2 } from "lucide-react";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
+import { Mascot } from "@/components/Mascot";
 import { formatHoursMinutes } from "@/lib/time";
+import type { MascotConfig } from "@/lib/mascot";
 
 interface AnalyticsData {
   days: number;
@@ -32,6 +34,7 @@ interface AnalyticsData {
     projectId: number;
     projectName: string;
     color: string;
+    mascot: MascotConfig | null;
     totalSeconds: number;
     productiveSeconds: number;
     targetHoursPerWeek: number;
@@ -40,6 +43,7 @@ interface AnalyticsData {
     projectId: number;
     projectName: string;
     color: string;
+    mascot: MascotConfig | null;
     goalHours: number;
     doneHours: number;
     doneSeconds: number;
@@ -293,9 +297,11 @@ export default function AnalyticsPage() {
                           key={p.projectId}
                           className="flex min-w-0 max-w-full items-center gap-1.5"
                         >
-                          <span
-                            className="h-2.5 w-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: p.color }}
+                          <Mascot
+                            mascot={p.mascot}
+                            color={p.color}
+                            size={20}
+                            dotSize={10}
                           />
                           <span
                             className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200"
@@ -379,9 +385,11 @@ export default function AnalyticsPage() {
                     <div key={goal.projectId} className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <div className="flex items-center gap-2">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: goal.color }}
+                          <Mascot
+                            mascot={goal.mascot}
+                            color={goal.color}
+                            size={22}
+                            dotSize={10}
                           />
                           <span className="font-medium text-slate-800 dark:text-slate-200">
                             {goal.projectName}

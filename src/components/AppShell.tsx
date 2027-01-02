@@ -1,10 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BarChart3, Clock, FolderKanban } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { BarChart3, Clock, FolderKanban, LogOut } from "lucide-react";
 import { TabStatus } from "./TabStatus";
 import { NothingRunningReminder } from "./NothingRunningReminder";
+import { Celebration } from "./Celebration";
+import { useCompletionChecks } from "@/lib/useCompletionChecks";
+import { authClient } from "@/lib/auth-client";
 
 const NAV_ITEMS = [
   { href: "/", label: "Today", icon: Clock },
@@ -12,8 +16,38 @@ const NAV_ITEMS = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
 ];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+interface AppShellProps {
+  children: React.ReactNode;
+  user?: {
+    name: string;
+    email: string;
+    image?: string | null;
+  } | null;
+}
+
+export function AppShell({ children, user }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  useCompletionChecks();
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        throw new Error(error.message || "Sign out failed");
+      }
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setSignOutError("Could not sign out. Please try again.");
+      setSigningOut(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-x-clip">
@@ -63,13 +97,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
-            Personal time tracker
-          </span>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-xs text-slate-500 dark:text-slate-400 hidden md:inline">
+              Personal time tracker
+            </span>
+            {user ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 truncate max-w-[200px]"
+                  title={user.email}
+                >
+                  {user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  aria-label={signingOut ? "Signing out" : "Sign out"}
+                  title={signOutError ?? "Sign out"}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {signingOut ? "Signing out…" : "Sign out"}
+                  </span>
+                </button>
+                {signOutError ? (
+                  <span role="alert" className="sr-only">
+                    {signOutError}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 
       <NothingRunningReminder />
+      <Celebration />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-6">
         {children}

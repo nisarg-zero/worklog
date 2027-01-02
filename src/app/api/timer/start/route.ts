@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ValidationError, startTimer } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export async function POST(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const body = await req.json();
     const projectId = Number(body.projectId);

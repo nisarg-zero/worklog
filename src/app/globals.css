@@ -30,6 +30,83 @@ html.dark .timer-running-card {
   background-color: color-mix(in srgb, var(--running-color) 16%, #0f172a);
 }
 
+/* Timer button ripple/ring animation: uses only transform and opacity. */
+.timer-ripple-ring,
+.timer-ripple-once,
+.timer-ripple-static {
+  pointer-events: none;
+  border-radius: 0.75rem;
+}
+
+.timer-ripple-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(244 63 94 / 0.55);
+  opacity: 0;
+  transform: scale(1);
+  animation: timer-ripple-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.timer-ripple-ring-delayed {
+  animation-delay: 1s;
+}
+
+.timer-ripple-once {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(16 185 129 / 0.65);
+  opacity: 0;
+  transform: scale(1);
+  animation: timer-ripple-once 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.timer-ripple-static {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(244 63 94 / 0.45);
+}
+
+@keyframes timer-ripple-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  65% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes timer-ripple-once {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-ripple-ring,
+  .timer-ripple-once {
+    display: none;
+    animation: none;
+    opacity: 0;
+  }
+
+  .timer-ripple-static {
+    display: block;
+  }
+}
+
 @layer base {
   a:focus-visible,
   button:focus-visible,

@@ -5,11 +5,13 @@ import {
   deleteEntry,
   updateEntry,
 } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { id } = await context.params;
     const entryId = Number(id);
@@ -61,6 +63,7 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { id } = await context.params;
     const entryId = Number(id);

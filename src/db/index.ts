@@ -33,6 +33,8 @@ async function initSchema(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS mascot JSONB;
+
     CREATE TABLE IF NOT EXISTS tags (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,

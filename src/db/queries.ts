@@ -1,5 +1,10 @@
 import type { PoolClient } from "pg";
 import { ensureDb, withTransaction } from "./index";
+import {
+  parseMascot,
+  validateMascotInput,
+  type MascotConfig,
+} from "@/lib/mascot";
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -48,6 +53,18 @@ function validateWeeklyGoal(goal: number): number {
     throw new ValidationError("Weekly goal must be a number between 0 and 168");
   }
   return goal;
+}
+
+function validateProjectMascot(raw: unknown): MascotConfig | null {
+  const result = validateMascotInput(raw);
+  if (!result.ok) {
+    throw new ValidationError(result.error);
+  }
+  return result.value;
+}
+
+function serializeMascot(mascot: MascotConfig | null): string | null {
+  return mascot === null ? null : JSON.stringify(mascot);
 }
 
 function parseValidTimestamp(iso: string, label: string): number {
@@ -103,6 +120,7 @@ async function assertNoOverlap(
   const pool = await ensureDb();
   const res = await pool.query<RawEntryRow>(
     `SELECT te.id, te.project_id, p.name AS project_name, p.color AS project_color,
+            p.mascot AS project_mascot,
             te.description, te.started_at, te.ended_at, te.duration_seconds
      FROM time_entries te
      JOIN projects p ON p.id = te.project_id
@@ -139,6 +157,7 @@ export interface ProjectDTO {
   target_hours_per_week: number;
   archived: number;
   created_at: string;
+  mascot: MascotConfig | null;
 }
 
 export interface TimeEntryDTO {
@@ -146,6 +165,7 @@ export interface TimeEntryDTO {
   project_id: number;
   project_name: string;
   project_color: string;
+  project_mascot: MascotConfig | null;
   description: string;
   started_at: string;
   ended_at: string | null;
@@ -159,6 +179,7 @@ interface RawEntryRow {
   project_id: number;
   project_name: string;
   project_color: string;
+  project_mascot?: unknown;
   description: string;
   started_at: Date | string;
   ended_at: Date | string | null;
@@ -205,6 +226,7 @@ async function attachTagsAndProductivity(
       project_id: entry.project_id,
       project_name: entry.project_name,
       project_color: entry.project_color,
+      project_mascot: parseMascot(entry.project_mascot),
       description: entry.description,
       started_at: toIso(entry.started_at),
       ended_at: entry.ended_at ? toIso(entry.ended_at) : null,
@@ -219,6 +241,7 @@ export async function getCurrentTimer(): Promise<TimeEntryDTO | null> {
   const pool = await ensureDb();
   const res = await pool.query<RawEntryRow>(
     `SELECT te.id, te.project_id, p.name AS project_name, p.color AS project_color,
+            p.mascot AS project_mascot,
             te.description, te.started_at, te.ended_at, te.duration_seconds
      FROM time_entries te
      JOIN projects p ON p.id = te.project_id
@@ -302,6 +325,7 @@ export async function getEntryById(id: number): Promise<TimeEntryDTO | null> {
   const pool = await ensureDb();
   const res = await pool.query<RawEntryRow>(
     `SELECT te.id, te.project_id, p.name AS project_name, p.color AS project_color,
+            p.mascot AS project_mascot,
             te.description, te.started_at, te.ended_at, te.duration_seconds
      FROM time_entries te
      JOIN projects p ON p.id = te.project_id
@@ -321,6 +345,7 @@ export async function getEntriesByRange(
   const pool = await ensureDb();
   const res = await pool.query<RawEntryRow>(
     `SELECT te.id, te.project_id, p.name AS project_name, p.color AS project_color,
+            p.mascot AS project_mascot,
             te.description, te.started_at, te.ended_at, te.duration_seconds
      FROM time_entries te
      JOIN projects p ON p.id = te.project_id
@@ -513,26 +538,33 @@ export async function getProjects(
     ? "SELECT * FROM projects ORDER BY archived ASC, name ASC"
     : "SELECT * FROM projects WHERE archived = 0 ORDER BY name ASC";
   const res = await pool.query<ProjectDTO>(sql);
-  return res.rows;
+  return res.rows.map((row) => ({
+    ...row,
+    mascot: parseMascot(row.mascot),
+  }));
 }
 
 export async function createProject(input: {
   name: string;
   color?: string;
   targetHoursPerWeek?: number;
+  mascot?: unknown;
 }): Promise<ProjectDTO> {
   const cleanName = validateName(input.name, "Project name");
   const cleanColor = validateHexColor(input.color ?? "#3b82f6");
   const cleanGoal = validateWeeklyGoal(input.targetHoursPerWeek ?? 0);
+  const cleanMascot =
+    input.mascot !== undefined ? validateProjectMascot(input.mascot) : null;
 
   const pool = await ensureDb();
   const res = await pool.query<ProjectDTO>(
-    `INSERT INTO projects (name, color, target_hours_per_week)
-     VALUES ($1, $2, $3)
+    `INSERT INTO projects (name, color, target_hours_per_week, mascot)
+     VALUES ($1, $2, $3, $4::jsonb)
      RETURNING *`,
-    [cleanName, cleanColor, cleanGoal]
+    [cleanName, cleanColor, cleanGoal, serializeMascot(cleanMascot)]
   );
-  return res.rows[0];
+  const row = res.rows[0];
+  return { ...row, mascot: parseMascot(row.mascot) };
 }
 
 export async function updateProject(
@@ -542,6 +574,7 @@ export async function updateProject(
     color?: string;
     targetHoursPerWeek?: number;
     archived?: boolean;
+    mascot?: unknown;
   }
 ): Promise<ProjectDTO | null> {
   if (!Number.isInteger(id) || id <= 0) {
@@ -565,21 +598,30 @@ export async function updateProject(
     input.targetHoursPerWeek !== undefined
       ? validateWeeklyGoal(input.targetHoursPerWeek)
       : existing.target_hours_per_week;
+  const cleanMascot =
+    input.mascot !== undefined
+      ? validateProjectMascot(input.mascot)
+      : parseMascot(existing.mascot);
 
   const updatedRes = await pool.query<ProjectDTO>(
     `UPDATE projects
-     SET name = $1, color = $2, target_hours_per_week = $3, archived = $4
-     WHERE id = $5
+     SET name = $1, color = $2, target_hours_per_week = $3, archived = $4,
+         mascot = $5::jsonb
+     WHERE id = $6
      RETURNING *`,
     [
       cleanName,
       cleanColor,
       cleanGoal,
       input.archived !== undefined ? (input.archived ? 1 : 0) : existing.archived,
+      serializeMascot(cleanMascot),
       id,
     ]
   );
-  return updatedRes.rows[0];
+  const updated = updatedRes.rows[0];
+  return updated
+    ? { ...updated, mascot: parseMascot(updated.mascot) }
+    : null;
 }
 
 export async function getTags(): Promise<TagDTO[]> {
@@ -649,6 +691,7 @@ export interface NoteSuggestionDTO {
   projectId: number;
   projectName: string;
   projectColor: string;
+  projectMascot: MascotConfig | null;
   tags: TagDTO[];
 }
 
@@ -663,6 +706,7 @@ export async function getNoteSuggestions(
   const escaped = trimmed.replace(/[\\%_]/g, "\\$&");
   const res = await pool.query<RawEntryRow>(
     `SELECT te.id, te.project_id, p.name AS project_name, p.color AS project_color,
+            p.mascot AS project_mascot,
             te.description, te.started_at, te.ended_at, te.duration_seconds
      FROM time_entries te
      JOIN projects p ON p.id = te.project_id
@@ -692,6 +736,7 @@ export async function getNoteSuggestions(
       projectId: entry.project_id,
       projectName: entry.project_name,
       projectColor: entry.project_color,
+      projectMascot: entry.project_mascot,
       tags: entry.tags,
     });
     if (suggestions.length >= limit) break;
@@ -712,6 +757,7 @@ export function computeSummaryFromEntries(
       projectId: number;
       projectName: string;
       color: string;
+      mascot: MascotConfig | null;
       totalSeconds: number;
       productiveSeconds: number;
     }
@@ -735,6 +781,7 @@ export function computeSummaryFromEntries(
       projectId: entry.project_id,
       projectName: entry.project_name,
       color: entry.project_color,
+      mascot: entry.project_mascot,
       totalSeconds: 0,
       productiveSeconds: 0,
     };

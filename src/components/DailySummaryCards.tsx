@@ -2,6 +2,8 @@
 
 import { Flame, Clock, Coffee, Target } from "lucide-react";
 import { formatHoursMinutes } from "@/lib/time";
+import type { MascotConfig } from "@/lib/mascot";
+import { Mascot } from "./Mascot";
 
 export interface DaySummary {
   totalSeconds: number;
@@ -12,6 +14,7 @@ export interface DaySummary {
     projectId: number;
     projectName: string;
     color: string;
+    mascot: MascotConfig | null;
     totalSeconds: number;
     productiveSeconds: number;
   }>;
@@ -77,9 +80,11 @@ export function DailySummaryCards({ summary }: { summary: DaySummary }) {
                 <div key={p.projectId} className="space-y-1">
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: p.color }}
+                      <Mascot
+                        mascot={p.mascot}
+                        color={p.color}
+                        size={22}
+                        dotSize={10}
                       />
                       <span className="font-medium text-slate-800 dark:text-slate-200">
                         {p.projectName}

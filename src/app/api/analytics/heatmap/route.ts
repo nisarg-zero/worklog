@@ -6,6 +6,7 @@ import {
   getEntriesByRange,
   type TimeEntryDTO,
 } from "@/db/queries";
+import { getOptionalSession, unauthorizedResponse } from "@/lib/auth-session";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ function parseTimeZone(rawTz: string | null): string | null {
 }
 
 export async function GET(req: NextRequest) {
+  if (!(await getOptionalSession())) return unauthorizedResponse();
   try {
     const { searchParams } = new URL(req.url);
     const timeZone = parseTimeZone(searchParams.get("tz"));

@@ -9,13 +9,25 @@ import {
   type CSSProperties,
   type Ref,
 } from "react";
-import { CheckCircle2, Play, Square, Tag as TagIcon } from "lucide-react";
-import { formatDuration, formatHoursMinutes } from "@/lib/time";
 import {
-  readLocalStorage,
-  removeLocalStorage,
-  writeLocalStorage,
-} from "@/lib/storage";
+  CheckCircle2,
+  Maximize2,
+  Play,
+  Square,
+  Tag as TagIcon,
+} from "lucide-react";
+import { ZenMode } from "./ZenMode";
+import { Mascot } from "./Mascot";
+import { formatDuration, formatHoursMinutes } from "@/lib/time";
+import { removeLocalStorage } from "@/lib/storage";
+import {
+  FOCUS_GOAL_OPTIONS,
+  FOCUS_GOAL_STORAGE_KEY,
+  readStoredFocusGoal,
+  writeStoredFocusGoal,
+  type FocusGoalMinutes,
+} from "@/lib/focusGoal";
+import { requestNotificationPermissionForGoal } from "@/lib/notifications";
 import type {
   NoteSuggestionDTO,
   ProjectDTO,
@@ -44,64 +56,11 @@ function sameTagIds(a: number[], b: number[]): boolean {
   return sortedA.every((v, i) => v === sortedB[i]);
 }
 
-type FocusGoalMinutes = 25 | 50;
-
-interface StoredFocusGoal {
-  entryId: number;
-  minutes: FocusGoalMinutes;
-  reached: boolean;
-}
-
-const FOCUS_GOAL_STORAGE_KEY = "worklog-focus-goal";
 const GOAL_NOTICE_MS = 8000;
-const FOCUS_GOAL_OPTIONS: Array<{
-  value: FocusGoalMinutes | null;
-  label: string;
-}> = [
-  { value: null, label: "No goal" },
-  { value: 25, label: "25 min" },
-  { value: 50, label: "50 min" },
-];
 const GOAL_RING_SIZE = 44;
 const GOAL_RING_RADIUS = 17;
 const GOAL_RING_STROKE = 4;
 const GOAL_RING_CIRCUMFERENCE = 2 * Math.PI * GOAL_RING_RADIUS;
-
-function isFocusGoalMinutes(value: unknown): value is FocusGoalMinutes {
-  return value === 25 || value === 50;
-}
-
-function readStoredFocusGoal(): StoredFocusGoal | null {
-  const raw = readLocalStorage(FOCUS_GOAL_STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as {
-      entryId?: unknown;
-      minutes?: unknown;
-      reached?: unknown;
-    };
-    const entryId = Number(parsed.entryId);
-    if (
-      Number.isInteger(entryId) &&
-      entryId > 0 &&
-      isFocusGoalMinutes(parsed.minutes)
-    ) {
-      return {
-        entryId,
-        minutes: parsed.minutes,
-        reached: parsed.reached === true,
-      };
-    }
-  } catch {
-    // Fall through and remove invalid data.
-  }
-  removeLocalStorage(FOCUS_GOAL_STORAGE_KEY);
-  return null;
-}
-
-function writeStoredFocusGoal(goal: StoredFocusGoal): void {
-  writeLocalStorage(FOCUS_GOAL_STORAGE_KEY, JSON.stringify(goal));
-}
 
 export function TimerBar({
   ref,
@@ -131,6 +90,12 @@ export function TimerBar({
   const suppressNextSuggestRef = useRef(false);
   const suggestAbortRef = useRef<AbortController | null>(null);
 
+  const [startRippleKey, setStartRippleKey] = useState(0);
+  const [zenOpen, setZenOpen] = useState(false);
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
+  const zenOpenRef = useRef(false);
+  const zenEnteredFullscreenRef = useRef(false);
+  const zenWasOpenRef = useRef(false);
   const [goalMinutes, setGoalMinutes] = useState<FocusGoalMinutes | null>(null);
   const [goalEntryId, setGoalEntryId] = useState<number | null>(null);
   const [goalReached, setGoalReached] = useState(false);
@@ -583,6 +548,10 @@ export function TimerBar({
   };
 
   const handleGoalChange = (next: FocusGoalMinutes | null) => {
+    if (next !== null) {
+      // Permission is only requested from this explicit goal choice.
+      requestNotificationPermissionForGoal();
+    }
     setGoalReached(false);
     hideGoalNotice();
     if (activeEntry) {
@@ -682,6 +651,99 @@ export function TimerBar({
     }
   };
 
+  const closeZen = useCallback(() => {
+    zenOpenRef.current = false;
+    zenEnteredFullscreenRef.current = false;
+    setZenOpen(false);
+    if (typeof document === "undefined") return;
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+      try {
+        const result = document.exitFullscreen();
+        if (result && typeof result.catch === "function") {
+          result.catch(() => {});
+        }
+      } catch {
+        // Ignore; the overlay still closes.
+      }
+    }
+  }, []);
+
+  const openZen = useCallback(() => {
+    zenOpenRef.current = true;
+    zenEnteredFullscreenRef.current = false;
+    setZenOpen(true);
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (typeof root.requestFullscreen !== "function") return;
+    try {
+      const result = root.requestFullscreen();
+      if (result && typeof result.then === "function") {
+        result
+          .then(() => {
+            if (!zenOpenRef.current) {
+              if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+                void document.exitFullscreen().catch(() => {});
+              }
+              return;
+            }
+            zenEnteredFullscreenRef.current = true;
+          })
+          .catch(() => {
+            // Fullscreen was refused; the overlay alone still works.
+          });
+      }
+    } catch {
+      // Fullscreen is unavailable; the overlay alone still works.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!zenOpen) return;
+    const handleFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        zenEnteredFullscreenRef.current = true;
+        return;
+      }
+      if (zenEnteredFullscreenRef.current) {
+        closeZen();
+      }
+    };
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, [zenOpen, closeZen]);
+
+  useEffect(() => {
+    if (zenOpen) {
+      zenWasOpenRef.current = true;
+      return;
+    }
+    if (zenWasOpenRef.current) {
+      zenWasOpenRef.current = false;
+      expandButtonRef.current?.focus();
+    }
+  }, [zenOpen]);
+
+  useEffect(
+    () => () => {
+      zenOpenRef.current = false;
+      if (
+        zenEnteredFullscreenRef.current &&
+        typeof document !== "undefined" &&
+        document.fullscreenElement &&
+        typeof document.exitFullscreen === "function"
+      ) {
+        try {
+          void document.exitFullscreen().catch(() => {});
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
+    },
+    []
+  );
+
   const activeProject = projects.find((p) => p.id === selectedProjectId);
   const runningProject = activeEntry
     ? projects.find((p) => p.id === activeEntry.project_id)
@@ -692,9 +754,25 @@ export function TimerBar({
   const runningProjectColor = activeEntry
     ? runningProject?.color ?? activeEntry.project_color
     : null;
+  const runningProjectMascot = activeEntry
+    ? runningProject?.mascot ?? activeEntry.project_mascot ?? null
+    : null;
   const runningCardStyle = runningProjectColor
     ? ({ "--running-color": runningProjectColor } as CSSProperties)
     : undefined;
+
+  const zenProjectName = activeEntry
+    ? runningProjectName ?? "No project"
+    : activeProject?.name ?? "No project";
+  const zenProjectColor = activeEntry
+    ? runningProjectColor ?? "#3b82f6"
+    : activeProject?.color ?? "#3b82f6";
+  const zenProjectMascot = activeEntry
+    ? runningProjectMascot
+    : activeProject?.mascot ?? null;
+  const zenGoalMinutes = activeEntry ? activeGoalMinutes : goalMinutes;
+  const zenGoalProgress = activeEntry ? activeGoalProgress : 0;
+  const zenGoalReached = activeEntry ? goalReached : false;
 
   const goalElapsedLabel = formatHoursMinutes(elapsedSeconds);
   const goalTargetLabel = formatHoursMinutes(activeGoalTargetSeconds);
@@ -708,8 +786,9 @@ export function TimerBar({
         : `Focus goal progress: ${goalElapsedLabel} elapsed of ${goalTargetLabel} target, ${activeGoalPercent}%`;
 
   return (
-    <section
-      className={`rounded-2xl p-4 sm:p-5 shadow-sm transition-colors ${
+    <>
+      <section
+        className={`rounded-2xl p-4 sm:p-5 shadow-sm transition-colors ${
         activeEntry
           ? "timer-running-card border-2"
           : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
@@ -718,9 +797,11 @@ export function TimerBar({
     >
       <div className="flex flex-col lg:flex-row lg:items-center gap-3">
         <div className="flex items-center gap-2.5 min-w-[180px]">
-          <span
-            className="h-3 w-3 rounded-full shrink-0"
-            style={{ backgroundColor: activeProject?.color ?? "#3b82f6" }}
+          <Mascot
+            mascot={activeProject?.mascot ?? null}
+            color={activeProject?.color ?? "#3b82f6"}
+            size={24}
+            dotSize={12}
           />
           <select
             value={selectedProjectId}
@@ -812,9 +893,11 @@ export function TimerBar({
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: s.projectColor }}
+                      <Mascot
+                        mascot={s.projectMascot}
+                        color={s.projectColor}
+                        size={20}
+                        dotSize={10}
                       />
                       <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
                         {s.description}
@@ -849,10 +932,11 @@ export function TimerBar({
                 className="inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-[220px] text-xs font-medium text-slate-600 dark:text-slate-300"
                 title={runningProjectName}
               >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: runningProjectColor ?? undefined }}
+                <Mascot
+                  mascot={runningProjectMascot}
+                  color={runningProjectColor ?? "#3b82f6"}
+                  size={20}
+                  dotSize={8}
                 />
                 <span className="truncate">{runningProjectName}</span>
               </span>
@@ -862,16 +946,31 @@ export function TimerBar({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-end gap-2">
           {activeEntry ? (
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleStop}
-                disabled={busy}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Square className="w-4 h-4 fill-current" />
-                Stop
-              </button>
+              <div className="relative inline-flex">
+                <span
+                  aria-hidden="true"
+                  className="timer-ripple-ring top-0 left-0 z-0"
+                />
+                <span
+                  aria-hidden="true"
+                  className="timer-ripple-ring timer-ripple-ring-delayed top-0 left-0 z-0"
+                />
+                <span
+                  aria-hidden="true"
+                  className="timer-ripple-static top-0 left-0 z-0"
+                />
+                <button
+                  onClick={handleStop}
+                  disabled={busy}
+                  className="relative z-10 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Square className="w-4 h-4 fill-current" />
+                  Stop
+                </button>
+              </div>
               {selectedProjectId !== activeEntry.project_id && (
                 <button
                   onClick={handleStart}
@@ -885,15 +984,40 @@ export function TimerBar({
               )}
             </div>
           ) : (
-            <button
-              onClick={handleStart}
-              disabled={busy || !selectedProjectId}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              Start
-            </button>
+            <div className="relative inline-flex">
+              {startRippleKey > 0 && (
+                <span
+                  key={startRippleKey}
+                  aria-hidden="true"
+                  className="timer-ripple-once top-0 left-0 z-0"
+                />
+              )}
+              <button
+                onClick={() => {
+                  setStartRippleKey((key) => key + 1);
+                  handleStart();
+                }}
+                disabled={busy || !selectedProjectId}
+                className="relative z-10 inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Start
+              </button>
+            </div>
           )}
+            <button
+              ref={expandButtonRef}
+              type="button"
+              onClick={openZen}
+              aria-label="Open Zen mode"
+              aria-haspopup="dialog"
+              aria-expanded={zenOpen}
+              title="Zen mode"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+            >
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1026,6 +1150,27 @@ export function TimerBar({
           )}
         </div>
       )}
-    </section>
+      </section>
+
+      <ZenMode
+        open={zenOpen}
+        running={!!activeEntry}
+        projectName={zenProjectName}
+        projectColor={zenProjectColor}
+        projectMascot={zenProjectMascot}
+        note={description}
+        elapsedSeconds={elapsedSeconds}
+        busy={busy}
+        canStart={Boolean(selectedProjectId)}
+        onStart={handleStart}
+        onStop={handleStop}
+        onClose={closeZen}
+        error={error}
+        onRetry={retryAction}
+        goalMinutes={zenGoalMinutes}
+        goalProgress={zenGoalProgress}
+        goalReached={zenGoalReached}
+      />
+    </>
   );
 }
